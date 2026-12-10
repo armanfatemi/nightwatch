@@ -1,0 +1,14 @@
+name: nightwatch
+version: 0.1.0
+description: >-
+  For Hermes left running overnight. Records what each run really cost from the
+  provider's reported usage, stops a run that passes a per-run or per-day dollar
+  limit, and sends one alert when a scheduled job never starts, dies or gets stuck.
+author: nightwatch contributors
+provides_tools: []
+provides_hooks:
+  - pre_llm_call
+  - pre_tool_call
+provides_middleware:
+  - llm_request
+  - llm_execution
