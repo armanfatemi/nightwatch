@@ -38,8 +38,21 @@ class Guard:
     # -- checks ---------------------------------------------------------------------------------
 
     def over_limit(self, run_id: str) -> Optional[str]:
-        """A one-line reason if this run or today is at or past its limit, else None."""
+        """A one-line reason if this run or today is at or past its limit, else None.
+
+        Fails closed: if a limit is set and the ledger cannot be read, that is a reason to stop.
+        (Hermes skips a middleware that raises, so an exception here would silently lift the cap.)
+        """
         s = self._settings_fn()
+        try:
+            return self._over_limit(s, run_id)
+        except Exception as exc:
+            logger.exception("nightwatch could not read its ledger")
+            if s.daily_limit_usd is None and s.effective_run_limit is None:
+                return None
+            return f"nightwatch could not read its spend ledger ({type(exc).__name__}), so it cannot prove the run is under its limit"
+
+    def _over_limit(self, s: Settings, run_id: str) -> Optional[str]:
         if s.daily_limit_usd is not None:
             spent = self.ledger.day_total()
             if spent >= s.daily_limit_usd:
@@ -53,14 +66,23 @@ class Guard:
 
     def _alert_crossing(self, run_id: str, reason: str, cron_job: Optional[str]) -> None:
         s = self._settings_fn()
-        kind = "daily_limit" if reason.startswith("today") else "run_limit"
-        key = f"{kind}:{today() if kind == 'daily_limit' else run_id}"
+        if reason.startswith("today"):
+            kind, key = "daily_limit", f"daily_limit:{today()}"
+        elif reason.startswith("nightwatch could not"):
+            kind, key = "ledger_error", f"ledger_error:{run_id}"
+        else:
+            kind, key = "run_limit", f"run_limit:{run_id}"
         text = f"Spend limit reached: {reason}. Further model calls are refused."
         if cron_job:
             text += f" (cron job {cron_job})"
-        if self.ledger.claim_alert(key, kind, text):
-            alerts.send(s, kind, text, run_id=run_id, cron_job=cron_job,
-                        run_spent=self.ledger.run_total(run_id), day_spent=self.ledger.day_total())
+        try:
+            first = self.ledger.claim_alert(key, kind, text)
+            details = {"run_spent": round(self.ledger.run_total(run_id), 6),
+                       "day_spent": round(self.ledger.day_total(), 6)}
+        except Exception:
+            first, details = True, {}   # cannot dedupe without the ledger: alert rather than stay silent
+        if first:
+            alerts.send(s, kind, text, run_id=run_id, cron_job=cron_job, **details)
 
     def _cron_job(self) -> Optional[str]:
         try:

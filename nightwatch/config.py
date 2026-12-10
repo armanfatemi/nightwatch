@@ -79,8 +79,8 @@ def from_file(home: Optional[Path] = None) -> Settings:
         data = load_config_readonly() or {}
     except Exception:
         try:
-            import yaml  # Hermes ships PyYAML
-            data = yaml.safe_load((home / "config.yaml").read_text()) or {}
+            import json  # a config written as JSON is valid YAML
+            data = json.loads((home / "config.yaml").read_text()) or {}
         except Exception:
             data = {}
     entry = (((data.get("plugins") or {}).get("entries") or {}).get("nightwatch") or {})

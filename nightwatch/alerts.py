@@ -9,7 +9,6 @@ import subprocess
 import sys
 import time
 import urllib.request
-from pathlib import Path
 from typing import Any, Optional
 
 logger = logging.getLogger("nightwatch")
@@ -19,11 +18,8 @@ def _hermes_argv() -> list[str]:
     exe = shutil.which("hermes")
     if exe:
         return [exe]
-    try:
-        import hermes_cli.main as main_mod  # running inside Hermes: use the same interpreter
-        return [sys.executable, str(Path(main_mod.__file__))]
-    except Exception:
-        return ["hermes"]
+    # Inside Hermes, sys.executable is Hermes's own interpreter.
+    return [sys.executable, "-m", "hermes_cli.main"]
 
 
 def send(settings, kind: str, text: str, **details: Any) -> dict:

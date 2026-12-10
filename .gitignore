@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 .hermes-test-home/
 .pytest_cache/
+.work/

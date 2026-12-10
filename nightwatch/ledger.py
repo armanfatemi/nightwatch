@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from contextlib import contextmanager
 import time
 from datetime import datetime
 from pathlib import Path
@@ -58,15 +59,20 @@ def today(at: Optional[float] = None) -> str:
 class Ledger:
     def __init__(self, path: Optional[Path] = None) -> None:
         self.path = Path(path) if path else data_dir() / "ledger.db"
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self._conn() as conn:
-            conn.executescript(_SCHEMA)
 
-    def _conn(self) -> sqlite3.Connection:
+    @contextmanager
+    def _conn(self):
+        # Opened per use and closed after: the gateway is long-lived and serves many runs, and the
+        # file may be replaced or removed under it, so never cache a handle or assume the schema.
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(self.path, timeout=30, isolation_level=None)
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=30000")
-        return conn
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA busy_timeout=30000")
+            conn.executescript(_SCHEMA)
+            yield conn
+        finally:
+            conn.close()
 
     def record(self, *, run_id: str, cost_usd: float, source: str, model: str = "", provider: str = "",
                input_tokens: int = 0, output_tokens: int = 0, cron_job: Optional[str] = None,

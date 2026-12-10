@@ -1,0 +1,116 @@
+# nightwatch
+
+For people who leave Hermes Agent running overnight.
+
+- **True cost.** Records what each run actually cost, from the figure the provider puts in its
+  response, not from Hermes's price-table estimate.
+- **Spend limit.** A dollar limit per run and per day. When a run reaches it, nightwatch refuses
+  the next model call before it is sent, and alerts you.
+- **Dead-job alert.** One alert when a scheduled job never started, died mid-run, or has been
+  running too long. This check runs outside Hermes, so it still works when the gateway is the thing
+  that died.
+
+## Why
+
+Hermes's own cost figure comes from a price table. On routes that bill per endpoint (OpenRouter,
+most gateways) it under-counts; issues #109976, #152288 and #136583 measured 1.5× to 4.9×. In
+our test the mock provider billed **$150 for a 3,007-call runaway loop that Hermes recorded as
+$3.31**, and Hermes did not stop it: after 10 minutes it was still going.
+
+## Install
+
+```bash
+hermes plugins install OWNER/nightwatch --enable
+```
+
+(`OWNER` is a placeholder until the repository is published.) No Python dependencies, so
+`hermes update` has nothing to remove.
+
+## Configure: one line
+
+```bash
+hermes config set plugins.entries.nightwatch.settings.daily_limit_usd 5
+```
+
+That is all it needs. With only a daily limit, each run may also spend up to that amount.
+Optional settings, same command:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `daily_limit_usd` | none (record only) | Stop all runs once today's spend reaches this |
+| `run_limit_usd` | the daily limit | Stop one run (one session) once it reaches this |
+| `alert_to` | none | A Hermes delivery target: `telegram`, `discord`, `slack:#ops`, ... |
+| `alert_webhook` | none | A URL that receives a JSON POST per alert |
+| `stuck_after_minutes` | 120 | A scheduled run going longer than this is "stuck" |
+| `missed_grace_minutes` | 10 | A job this late with no run "never started" |
+| `prices` | bundled table | `{"model": {"input": 3, "output": 15}}` in USD per million tokens |
+
+### Send alerts to a channel Hermes already uses
+
+```bash
+hermes config set plugins.entries.nightwatch.settings.alert_to telegram
+hermes nightwatch test-alert
+```
+
+`alert_to` takes the same targets as a cron job's `--deliver`, and goes out through
+`hermes send`, so it uses the bot and home channel you already set up. Or point
+`alert_webhook` at anything that takes a JSON POST (ntfy, a Slack incoming webhook relay, n8n).
+
+### Turn on the dead-job check
+
+The check reads Hermes's cron store and needs nothing running. Have your system run it every
+five minutes, for example with `crontab -e`:
+
+```
+*/5 * * * * /full/path/to/hermes nightwatch check --quiet
+```
+
+(`which hermes` gives the path. Add `HERMES_HOME=...` in front if you use a non-default home.)
+Each problem is alerted once, not on every check.
+
+## What a stopped runaway looks like
+
+RUNAWAY_OUTPUT_PLACEHOLDER
+
+## Commands
+
+```
+hermes nightwatch report        today's runs, calls and cost, with where each figure came from
+hermes nightwatch check         look for jobs that never started, died, or are stuck
+hermes nightwatch alerts        alerts already sent
+hermes nightwatch test-alert    send a test alert
+```
+
+## What it cannot see or stop
+
+Read this before relying on it.
+
+- **The cost is only as true as the provider's response.** When the response carries a cost
+  (OpenRouter, which nightwatch asks for it, and gateways that report `usage.cost`), that figure is
+  used. Otherwise nightwatch prices tokens from a bundled table (list prices, may be out of date;
+  override with `prices`), and an unknown model on a paid endpoint is priced high ($15 / $75 per
+  million) so the limit errs towards stopping. `hermes nightwatch report` shows the source of
+  every figure: `provider`, `estimate`, `estimate:default` or `local` (localhost, counted as free).
+- **The limit is checked between calls.** A call's cost is known only after it returns, so the
+  call that crosses the limit completes; the next one is refused. One expensive call can overshoot.
+- **A hard stop works only on OpenAI-compatible chat endpoints** (`chat_completions`: OpenRouter,
+  OpenAI, most gateways and local servers). On the Anthropic, Codex Responses and Bedrock wires,
+  nightwatch cannot fake a final reply, so it blocks every tool call and refuses the next turn
+  instead, and alerts at once; the model may still make a call or two to wind up.
+- **The Codex app-server runtime is not covered.** Its turns run inside the Codex process and
+  bypass the plugin interface. Hermes reports usage there once per turn, after the fact.
+- **Auxiliary calls are not counted** (titling, compression, vision, mixture-of-agents
+  reference calls). They use a separate path. Their cost is real and is missing from the total.
+- **A "run" is one Hermes session**: one cron execution, one `hermes chat -q`, or one chat until
+  `/new`. Subagents spawned with `delegate_task` count towards the day; whether they count
+  towards their parent's run limit is not verified.
+- **Parallel runs can overshoot together.** Two runs that each check the ledger before either
+  records its call can both go ahead. The overshoot is at most one call per run in flight.
+- **If its ledger cannot be read and a limit is set, nightwatch refuses model calls** (fails
+  closed) and alerts. A cap that silently lifts itself is worse than none.
+- **Dead-job alerts need the check to run.** If nothing calls `hermes nightwatch check`, there
+  is no "never started" alert. Failed runs that end with an error are left to Hermes's own failure
+  notices, which already exist; nightwatch covers the cases those miss (gateway down, process
+  killed, run busy for hours).
+- **A slot Hermes skipped while still advancing the schedule** (issue #134858) is caught only if
+  the job's next due time also passes with no run.
