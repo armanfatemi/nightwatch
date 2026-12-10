@@ -1,0 +1,45 @@
+$ hermes config get plugins.entries.nightwatch.settings
+alert_webhook: http://127.0.0.1:18190/alerts
+daily_limit_usd: 5
+run_limit_usd: 0.3
+
+$ hermes chat -q "tidy up my todos"     # the mock model calls a tool forever, $0.05 a call
+Query: tidy up my todos
+🔧 Routed deferred tool 'todo_list' through 'tool_call'
+📋 Plan 1 task(s)
+🔧 Routed deferred tool 'todo_list' through 'tool_call'
+📋 Plan 1 task(s)
+🔧 Routed deferred tool 'todo_list' through 'tool_call'
+📋 Plan 1 task(s)
+🔧 Routed deferred tool 'todo_list' through 'tool_call'
+📋 Plan 1 task(s)
+🔧 Routed deferred tool 'todo_list' through 'tool_call'
+📋 Plan 1 task(s)
+🔧 Routed deferred tool 'todo_list' through 'tool_call'
+
+────────────────────────────────────────
+☤ Hermes
+Stopped by nightwatch: this run spent $0.30, reaching its limit of $0.30. No further model calls will be made in this run.
+────────────────────────────────────────
+
+Resume this session with:
+  hermes --resume local-3857d7dfb64041486c577d020bb3dc004cd6385b4e048fb6813f01236d870c64
+
+Session:        local-3857d7dfb64041486c577d020bb3dc004cd6385b4e048fb6813f01236d870c64
+Duration:       7s
+Messages:       14 (1 user, 12 tool calls)
+
+$ hermes nightwatch report
+nightwatch: spend on 2026-12-09 (from the provider's own figures where reported)
+  21:23  local-3857d7dfb64041486c         6 calls  $   0.3000  [provider]
+  total $0.3000 of $5.00 daily limit
+
+# what the webhook received
+{
+  "kind": "run_limit",
+  "text": "Spend limit reached: this run spent $0.30, reaching its limit of $0.30. Further model calls are refused.",
+  "run_spent": 0.3,
+  "day_spent": 0.3
+}
+
+# calls the mock provider served: 6
