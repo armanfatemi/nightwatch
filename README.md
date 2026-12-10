@@ -191,5 +191,8 @@ Read this before relying on it.
   is no "never started" alert. Failed runs that end with an error are left to Hermes's own failure
   notices, which already exist; nightwatch covers the cases those miss (gateway down, process
   killed, run busy for hours).
+- **The `hermes nightwatch` commands need the default plugin mode.** Under
+  `plugins.isolation: host`, Hermes does not add plugin commands, so `report`, `check`, `alerts`
+  and `test-alert` are missing and the dead-job check cannot run. The spend limit is untested in that mode.
 - **A slot Hermes skipped while still advancing the schedule** (issue #134858) is caught only if
   the job's next due time also passes with no run.
