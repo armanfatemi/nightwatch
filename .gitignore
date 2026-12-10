@@ -5,3 +5,9 @@ __pycache__/
 .hermes-test-home/
 .pytest_cache/
 .work/
+
+# internal build notes, kept local
+FINDINGS.md
+DECISIONS.md
+HANDBACK.md
+PROGRESS.md

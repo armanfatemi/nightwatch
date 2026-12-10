@@ -20,10 +20,10 @@ $3.31**, and Hermes did not stop it: after 10 minutes it was still going.
 ## Install
 
 ```bash
-hermes plugins install OWNER/nightwatch --enable
+hermes plugins install armanfatemi/nightwatch --enable
 ```
 
-(`OWNER` is a placeholder until the repository is published.) No Python dependencies, so
+No Python dependencies, so
 `hermes update` has nothing to remove.
 
 ## Configure: one line
@@ -119,6 +119,15 @@ nightwatch: spend on 2026-12-09 (from the provider's own figures where reported)
 
 # calls the mock provider served: 6
 ```
+
+## Tests
+
+```bash
+python -m unittest tests.test_unit -v        # no Hermes needed; this is what CI runs
+```
+
+`tests/test_e2e.py` drives a real Hermes Agent against a local mock model (`tests/mock_llm.py`)
+and a local webhook; see the docstring in `tests/harness.py` for setup.
 
 ## Commands
 

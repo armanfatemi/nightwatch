@@ -1,32 +1,31 @@
-# Design: watchdog v1
+# Design: nightwatch v1
 
-One plugin directory, stdlib only, three behaviours. Facts it rests on are in
-`FINDINGS.md`.
+One plugin directory, stdlib only, three behaviours.
 
 ## Layout
 
 ```
 plugin.yaml            manifest: hooks, middleware, CLI command
 __init__.py            register(ctx): wires the pieces below
-watchdog/config.py     load settings, defaults
-watchdog/ledger.py     SQLite ledger in the plugin data dir (cost rows, alert keys)
-watchdog/cost.py       read cost from a provider response; price-table fallback
-watchdog/limits.py     per-run and per-day checks; synthetic stop reply
-watchdog/jobs.py       read cron/jobs.json + cron/executions.db; find dead jobs
-watchdog/alerts.py     deliver: webhook (urllib) or `hermes send --to <target>`
-watchdog/prices.json   bundled price table (USD per million tokens)
+nightwatch/config.py     load settings, defaults
+nightwatch/ledger.py     SQLite ledger in the plugin data dir (cost rows, alert keys)
+nightwatch/cost.py       read cost from a provider response; price-table fallback
+nightwatch/limits.py     per-run and per-day checks; synthetic stop reply
+nightwatch/jobs.py       read cron/jobs.json + cron/executions.db; find dead jobs
+nightwatch/alerts.py     deliver: webhook (urllib) or `hermes send --to <target>`
+nightwatch/prices.json   bundled price table (USD per million tokens)
 tests/                 mock endpoint, test webhook, end-to-end tests
 ```
 
 ## Configuration
 
-Plugin settings under `plugins.entries.watchdog.settings` in `config.yaml`
+Plugin settings under `plugins.entries.nightwatch.settings` in `config.yaml`
 (`ctx.get_config`). The only line a user must write is a limit:
 
 ```yaml
 plugins:
   entries:
-    watchdog:
+    nightwatch:
       settings:
         daily_limit_usd: 5
 ```
@@ -47,7 +46,7 @@ is recommended.
 - Row: time, session/run id, cron job id if any, model, tokens, cost, source.
   "Run" = `task_id` of the top-level turn chain (subagents roll up through the
   session id they carry; if not, they count to the day only).
-- `hermes watchdog report` prints today's runs.
+- `hermes nightwatch report` prints today's runs.
 
 ## 2. Spend limit
 
@@ -55,7 +54,7 @@ Checked in `llm_execution` **before** `next_call`:
 
 - If the run's recorded total ≥ `run_limit_usd` or the day's ≥
   `daily_limit_usd`: do not call the provider. On `chat_completions`, return a
-  synthetic final reply ("Stopped by watchdog: run spent $X of $Y limit").
+  synthetic final reply ("Stopped by nightwatch: run spent $X of $Y limit").
   On other wires, return nothing special (call proceeds) but `pre_tool_call`
   blocks every tool and `pre_llm_call` refuses the next turn.
 - The call that crosses the limit fires the alert right away (once per run,
@@ -66,7 +65,7 @@ So a runaway loop makes at most one provider call after crossing: zero on
 
 ## 3. Dead-job alert
 
-`hermes watchdog check` (also callable in-process from an idle hook) reads the
+`hermes nightwatch check` (also callable in-process from an idle hook) reads the
 cron store read-only and raises at most one alert per (job, occurrence):
 
 - **Never started:** `next_run_at` is past by more than a grace (default
