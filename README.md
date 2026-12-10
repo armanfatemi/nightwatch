@@ -23,7 +23,7 @@ $3.31**, and Hermes did not stop it: after 10 minutes it was still going.
 hermes plugins install armanfatemi/nightwatch --enable
 ```
 
-No Python dependencies, so
+Needs Hermes Agent 0.26.1 or newer. No Python dependencies, so
 `hermes update` has nothing to remove.
 
 ## Configure: one line
@@ -137,6 +137,28 @@ hermes nightwatch check         look for jobs that never started, died, or are s
 hermes nightwatch alerts        alerts already sent
 hermes nightwatch test-alert    send a test alert
 ```
+
+## What it touches
+
+Everything nightwatch reads, writes, runs or sends. Nothing else, and no telemetry.
+
+- **Writes** only its own ledger, `plugin-data/nightwatch/ledger.db` in the Hermes home: one row
+  per model call (time, session id, cron job name, model, provider, token counts, cost) and one row
+  per alert sent.
+- **Reads, outside its own data**, only when `hermes nightwatch check` runs:
+  `cron/jobs.json` and `cron/executions.db` (opened read-only), and `config.yaml` for its own
+  settings when Hermes is not running. It never reads `.env`, `auth.json` or any credentials.
+- **Checks processes.** For a run marked as running, it asks the operating system whether that
+  process id is still alive (signal 0, which sends nothing to the process).
+- **Changes OpenRouter requests.** On calls to `openrouter.ai` it adds `usage: {include: true}`
+  to the request, so the response carries the real cost. It changes no other request.
+- **Refuses model and tool calls** once a limit you set is reached. With no limit set it only
+  records.
+- **Runs one command:** `hermes send --to <alert_to> "<alert text>"`, only when you set
+  `alert_to`. It runs in the background and goes through your existing Hermes delivery setup.
+- **Makes one kind of network call:** a JSON POST of the alert to `alert_webhook`, only when you
+  set it (5 second timeout).
+- **Starts no background process.** The dead-job check runs when your system's scheduler calls it.
 
 ## What it cannot see or stop
 
